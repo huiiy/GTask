@@ -80,6 +80,16 @@ class CompletedVisibilityTests(unittest.TestCase):
         self.state.refresh_data()
         self.assertEqual(self.ids(), ['done', 'open', 'parent'])
 
+    def test_completion_filter_preserves_date_order(self):
+        tasks = self.service.data['tasks']['list']
+        tasks[0]['due'] = '2026-09-01'
+        tasks[1]['due'] = '2026-09-20'
+        tasks[2]['due'] = '2026-09-10'
+        self.state.refresh_data()
+        self.assertEqual(self.ids(), ['parent', 'open'])
+        self.press('v')
+        self.assertEqual(self.ids(), ['done', 'parent', 'open'])
+
     def test_completion_in_lists_panel_does_not_modify_tasks(self):
         self.ui.active_panel = 'lists'
         self.press('c')
