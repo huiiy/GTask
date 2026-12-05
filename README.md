@@ -8,6 +8,7 @@ A simple, fast, and intuitive Terminal User Interface (TUI) for Google Tasks.
 *   Add new tasks and lists.
 *   Mark tasks as complete.
 *   Hide completed tasks by default; press `v` to show or hide them for the current session.
+*   Toggle visibility of the task lists panel (`b`) to expand tasks to full width.
 *   Rename tasks and lists.
 *   Switch between your task lists.
 *   Add due dates, notes, or subtasks
@@ -73,6 +74,7 @@ tasks-tui
 | `r`          | Rename selection                        |
 | `c`          | Toggle task completion                  |
 | `v`          | Show/hide completed tasks               |
+| `b`          | Show/hide task lists panel              |
 | `a`          | Add due date            |
 | `i`          | Insert/view task note   |
 | `p`          | Paste from buffer       |

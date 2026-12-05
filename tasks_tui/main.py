@@ -172,6 +172,9 @@ def handle_input(stdscr, app_state, ui_manager):
             min(ui_manager.selected_task_idx, max(0, len(app_state.tasks) - 1)),
         )
 
+    elif key == ord('b'):
+        ui_manager.toggle_lists_panel()
+
     elif key == ord('c'):
         if ui_manager.active_panel == 'tasks' and app_state.tasks:
             # Toggle task status

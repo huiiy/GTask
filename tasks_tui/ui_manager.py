@@ -12,6 +12,8 @@ class UIManager:
     """
     Manages the curses screen layout and drawing.
     """
+    show_lists = True
+
     def __init__(self, stdscr):
         self.stdscr = stdscr
         self.setup_colors()
@@ -22,6 +24,7 @@ class UIManager:
         self.syncing = False
         self.animation_thread = None
         self.show_help = False
+        self.show_lists = True
         self.animation_frame = ""
 
     def setup_colors(self):
@@ -37,29 +40,40 @@ class UIManager:
     def _draw_border(self, win, title):
         """Draws a simple box border and title."""
         wborder(win)
-        title_str = f" {title} "
-        mvwaddstr(win, 0, 2, title_str, color_pair(3) | A_BOLD)
+        max_y, max_x = getmaxyx(win)
+        if max_x > 4:
+            title_str = f" {title} "[:max_x - 4]
+            mvwaddstr(win, 0, 2, title_str, color_pair(3) | A_BOLD)
 
     def draw_layout(self, lists, tasks, active_list_id, task_counts, parent_task=None, parent_ids=None, children_counts=None, show_completed=False):
         h, w = getmaxyx(self.stdscr)
+        active_list_title = next(
+            (item.get("title", "Untitled List") for item in lists if item.get("id") == active_list_id),
+            None,
+        )
 
-        # 1. Calculate window sizes
-        list_width = max(25, w // 4) # Lists take up at least 25 chars or 1/4th of the screen
-        task_width = w - list_width
+        if self.show_lists:
+            # 1. Calculate window sizes
+            list_width = max(25, w // 4) # Lists take up at least 25 chars or 1/4th of the screen
+            task_width = w - list_width
 
-        # 2. Create window objects
-        # Lists Window (Left Panel)
-        list_win = newwin(h, list_width, 0, 0)
-        # Tasks Window (Right Panel)
-        task_win = newwin(h, task_width, 0, list_width)
+            # 2. Create window objects
+            # Lists Window (Left Panel)
+            list_win = newwin(h, list_width, 0, 0)
+            # Tasks Window (Right Panel)
+            task_win = newwin(h, task_width, 0, list_width)
 
-        # 3. Draw content inside the windows
-        self._draw_list_panel(list_win, lists, active_list_id, task_counts)
-        self._draw_task_panel(task_win, tasks, parent_task, parent_ids, children_counts, show_completed)
+            # 3. Draw content inside the windows
+            self._draw_list_panel(list_win, lists, active_list_id, task_counts)
+            self._draw_task_panel(task_win, tasks, parent_task, parent_ids, children_counts, show_completed, active_list_title=active_list_title)
 
-        # 4. Refresh all windows
-        wrefresh(list_win)
-        wrefresh(task_win)
+            # 4. Refresh all windows
+            wrefresh(list_win)
+            wrefresh(task_win)
+        else:
+            task_win = newwin(h, w, 0, 0)
+            self._draw_task_panel(task_win, tasks, parent_task, parent_ids, children_counts, show_completed, active_list_title=active_list_title)
+            wrefresh(task_win)
 
         if self.show_help:
             self._draw_help_panel()
@@ -69,10 +83,10 @@ class UIManager:
     def _draw_help_panel(self):
         """Draws a help panel with controls."""
         h, w = getmaxyx(self.stdscr)
-        help_h = 15
+        help_h = 16
         help_w = 60
-        help_y = (h - help_h) // 2
-        help_x = (w - help_w) // 2
+        help_y = max(0, (h - help_h) // 2)
+        help_x = max(0, (w - help_w) // 2)
 
         help_win = newwin(help_h, help_w, help_y, help_x)
         werase(help_win)
@@ -84,6 +98,7 @@ class UIManager:
             ("h/j/k/l", "Select List/Task/Subtask"),
             ("c", "Complete Toggle"),
             ("v", "Show/Hide Completed Tasks"),
+            ("b", "Show/Hide Lists Panel"),
             ("r", "Rename Task/List"),
             ("a", "Add Due Date"),
             ("i", "Insert Note"),
@@ -124,17 +139,29 @@ class UIManager:
                 attr |= color_pair(5)
 
             mvwaddstr(win, y_pos, 1, f"{display_title:<{max_x-2}}", attr)
+
+        if max_x > 11:
             mvwaddstr(win, max_y - 1, max_x - 10, "(?) Help", A_DIM)
 
 
-    def _draw_task_panel(self, win, tasks, parent_task=None, parent_ids=None, children_counts=None, show_completed=False):
+    def _draw_task_panel(self, win, tasks, parent_task=None, parent_ids=None, children_counts=None, show_completed=False, active_list_title=None):
         """Draws the individual Tasks."""
         werase(win)
-        title = f"Tasks in {parent_task['title']}" if parent_task else "Tasks"
+        if parent_task:
+            title = f"Tasks in {parent_task['title']}"
+        elif not self.show_lists and active_list_title:
+            title = f"Tasks - {active_list_title}"
+        else:
+            title = "Tasks"
         self._draw_border(win, title)
         max_y, max_x = getmaxyx(win)
-        visibility_hint = f"[v] Completed: {'shown' if show_completed else 'hidden'}"
-        mvwaddstr(win, max_y - 1, 2, visibility_hint[:max(0, max_x - 4)], A_DIM)
+        lists_hint = "shown" if self.show_lists else "hidden"
+        visibility_hint = f"[v] Completed: {'shown' if show_completed else 'hidden'} | [b] Lists: {lists_hint}"
+        if not self.show_lists and max_x > 13:
+            mvwaddstr(win, max_y - 1, 2, visibility_hint[:max(0, max_x - 13)], A_DIM)
+            mvwaddstr(win, max_y - 1, max_x - 10, "(?) Help", A_DIM)
+        else:
+            mvwaddstr(win, max_y - 1, 2, visibility_hint[:max(0, max_x - 4)], A_DIM)
 
         if parent_ids is None:
             parent_ids = set()
@@ -240,7 +267,16 @@ class UIManager:
 
     def toggle_panel(self):
         """Switches between the list panel and the task panel."""
+        if not self.show_lists:
+            self.active_panel = 'tasks'
+            return
         self.active_panel = 'tasks' if self.active_panel == 'lists' else 'lists'
+
+    def toggle_lists_panel(self):
+        """Toggles visibility of the task lists panel."""
+        self.show_lists = not self.show_lists
+        if not self.show_lists:
+            self.active_panel = 'tasks'
 
     def toggle_help(self):
         """Toggles the help display."""
